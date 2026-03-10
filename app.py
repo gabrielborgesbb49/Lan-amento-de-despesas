@@ -1477,6 +1477,7 @@ def open_pdf(token):
 if __name__ == "__main__":
     _sync_lotes_with_exports()
     debug_mode = not getattr(sys, "frozen", False)
-    app.run(debug=debug_mode)
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port, debug=debug_mode)
 
 
