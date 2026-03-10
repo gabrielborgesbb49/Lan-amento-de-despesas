@@ -24,12 +24,19 @@ class GenericLayout(BaseLayout):
 
         data["numero_nota"] = first_match(
             text,
-            [r"(?:numero|n\.?\s*da\s*nota|nota\s*fiscal)\s*[:\-#]?\s*(\d+)"]
+            [
+                r"(?:numero|n\.?\s*da\s*nota|nota\s*fiscal)\s*[:\-#]?\s*(\d+)",
+                r"nfs-e\s*(?:n[ºo°]\s*)?(\d{3,})",
+            ],
         )
         data["serie"] = first_match(text, [r"serie\s*[:\-]?\s*([\w\-]+)"])
         data["codigo_verificacao"] = first_match(
             text,
-            [r"codigo\s+de\s+verificacao\s*[:\-]?\s*([\w\-]+)", r"verificacao\s*[:\-]?\s*([\w\-]+)"],
+            [
+                r"codigo\s+de\s+verificacao\s*[:\-]?\s*([\w\-]+)",
+                r"verificacao\s*[:\-]?\s*([\w\-]+)",
+                r"cod\.?\s*verifica[çc][ãa]o\s*[:\-]?\s*([\w\-]+)",
+            ],
         )
         data["data_emissao"] = first_match(
             text,
@@ -75,7 +82,13 @@ class GenericLayout(BaseLayout):
         desc = section_between(text, r"descricao\s+dos?\s+servicos?", [r"valor\s+total", r"valores", r"iss", r"informacoes\s+adicionais"])
         data["descricao_servico"] = re.sub(r"\s+", " ", desc)
         data["codigo_servico"] = first_match(text, [r"codigo\s+do\s+servico\s*[:\-]?\s*([\w\-\.]+)"])
-        data["item_lista_servico"] = first_match(text, [r"item\s+da\s+lista\s+de\s+servico\s*[:\-]?\s*([\w\-\.]+)"])
+        data["item_lista_servico"] = first_match(
+            text,
+            [
+                r"item\s+da\s+lista\s+de\s+servico\s*[:\-]?\s*([\w\-\.]+)",
+                r"item\s+da\s+lista\s*[:\-]?\s*([\w\-\.]+)",
+            ],
+        )
         data["cnae"] = first_match(text, [r"cnae\s*[:\-]?\s*([\w\-\.]+)"])
         data["municipio_incidencia"] = first_match(text, [r"municipio\s+de\s+incidencia\s*[:\-]?\s*(.+)"])
         data["local_prestacao"] = first_match(text, [r"local\s+da\s+prestacao\s*[:\-]?\s*(.+)"])

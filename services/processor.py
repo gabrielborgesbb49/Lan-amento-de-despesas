@@ -1,6 +1,7 @@
 ﻿import logging
 from datetime import datetime
 from pathlib import Path
+import re
 
 from extractors.ocr_reader import read_pdf_with_ocr
 from extractors.pdf_reader import read_pdf_native
@@ -69,6 +70,18 @@ def process_batch(file_paths, export_dir: Path, log_dir: Path, progress_callback
             layout_cls = detect_layout(text)
             current_layout = layout_cls.name
             parsed = layout_cls.extract(text)
+
+            filled_count = sum(
+                1
+                for key, value in parsed.items()
+                if value and key not in {"nome_arquivo_pdf", "layout_identificado", "origem_texto"}
+            )
+            if current_layout == "generico" and filled_count < 6:
+                safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(file_name).stem)[:80]
+                debug_file = log_dir / f"layout_debug_{safe_stem}.txt"
+                debug_file.write_text(text, encoding="utf-8")
+                logger.info("Layout debug saved: %s", debug_file.name)
+                _safe_log(log_callback, f"Debug salvo para novo layout: {debug_file.name}")
 
             parsed["nome_arquivo_pdf"] = file_name
             parsed["layout_identificado"] = current_layout

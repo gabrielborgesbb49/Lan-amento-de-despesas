@@ -19,6 +19,27 @@ def _section(text, start_pattern, end_pattern):
     return ""
 
 
+def _section_any(text, start_patterns, end_patterns):
+    start_match = None
+    for start_pattern in start_patterns:
+        start_match = re.search(start_pattern, text, re.IGNORECASE | re.DOTALL)
+        if start_match:
+            break
+    if not start_match:
+        return ""
+
+    fragment = text[start_match.end() :]
+    end_positions = []
+    for end_pattern in end_patterns:
+        end_match = re.search(end_pattern, fragment, re.IGNORECASE | re.DOTALL)
+        if end_match:
+            end_positions.append(end_match.start())
+
+    if end_positions:
+        fragment = fragment[: min(end_positions)]
+    return fragment.strip()
+
+
 def _normalize_competencia(raw):
     token = (raw or "").strip()
     if re.fullmatch(r"\d{6}", token):
@@ -81,12 +102,22 @@ class PrefeituraXLayout(BaseLayout):
         "prefeitura do municipio de sao paulo",
         "secretaria municipal da fazenda",
         "nota fiscal eletrônica de serviços - nfs-e",
+        "nota fiscal eletronica de servicos - nfs-e",
     ]
 
     @classmethod
     def detect(cls, text: str) -> bool:
         lowered = text.lower()
-        return any(keyword in lowered for keyword in cls.KEYWORDS)
+        if any(keyword in lowered for keyword in cls.KEYWORDS):
+            return True
+
+        structural_tokens = [
+            re.search(r"prestador\s+de\s+servi", lowered),
+            re.search(r"tomador\s+de\s+servi", lowered),
+            re.search(r"(discrimina[çc][ãa]o|descri[çc][ãa]o)\s+de\s+servi", lowered),
+            re.search(r"(c[óo]digo\s+de\s+verifica[çc][ãa]o|n[úu]mero\s+da\s+nota|nfs-e)", lowered),
+        ]
+        return all(structural_tokens)
 
     @classmethod
     def extract(cls, text: str):
@@ -97,9 +128,16 @@ class PrefeituraXLayout(BaseLayout):
             [
                 r"N[úu]mero da Nota\s*[\r\n]+(?:[^\n]*\n){0,3}\s*([0-9]{4,})",
                 r"N[úu]mero da Nota\s*([0-9]{4,})",
+                r"NFS-e\s*(?:N[ºo°]\s*)?([0-9]{4,})",
             ],
         )
-        data["data_emissao"] = _first(text, [r"Data e Hora de Emiss[ãa]o\s*([0-9]{2}/[0-9]{2}/[0-9]{4})"])
+        data["data_emissao"] = _first(
+            text,
+            [
+                r"Data e Hora de Emiss[ãa]o\s*([0-9]{2}/[0-9]{2}/[0-9]{4})",
+                r"Data de Emiss[ãa]o\s*[:\-]?\s*([0-9]{2}/[0-9]{2}/[0-9]{4})",
+            ],
+        )
         data["codigo_verificacao"] = _first(
             text,
             [
@@ -124,7 +162,11 @@ class PrefeituraXLayout(BaseLayout):
 
         data["chave_unica"] = _first(text, [r"\b(\d{8}u\d{14}i\d{14})\b"])
 
-        prestador = _section(text, r"PRESTADOR DE SERVI[ÇC]OS", r"TOMADOR DE SERVI[ÇC]OS")
+        prestador = _section_any(
+            text,
+            [r"PRESTADOR DE SERVI[ÇC]OS", r"DADOS DO PRESTADOR", r"PRESTADOR"],
+            [r"TOMADOR DE SERVI[ÇC]OS", r"DADOS DO TOMADOR", r"TOMADOR", r"DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS"],
+        )
         data["prestador_cnpj"] = _first(prestador, [r"CPF/CNPJ:\s*([\d\.\-/]+)"])
         data["prestador_inscricao_municipal"] = _first(prestador, [r"Inscri[çc][ãa]o Municipal:\s*([\d\.\-/]+)"])
         data["prestador_razao_social"] = _first(prestador, [r"Nome/Raz[ãa]o Social:\s*(.+)"])
@@ -132,7 +174,17 @@ class PrefeituraXLayout(BaseLayout):
         data["prestador_municipio"] = _first(prestador, [r"Munic[íi]pio:\s*(.+?)\s+UF:"])
         data["prestador_uf"] = _first(prestador, [r"UF:\s*([A-Z]{2})"])
 
-        tomador = _section(text, r"TOMADOR DE SERVI[ÇC]OS", r"INTERMEDI[ÁA]RIO DE SERVI[ÇC]OS")
+        tomador = _section_any(
+            text,
+            [r"TOMADOR DE SERVI[ÇC]OS", r"DADOS DO TOMADOR", r"TOMADOR"],
+            [
+                r"INTERMEDI[ÁA]RIO DE SERVI[ÇC]OS",
+                r"DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS",
+                r"DESCRI[ÇC][ÃA]O DOS SERVI[ÇC]OS",
+                r"C[ÓO]DIGO DO SERVI[ÇC]O",
+                r"VALOR TOTAL DO SERVI[ÇC]O",
+            ],
+        )
         data["tomador_cpf_cnpj"] = _first(tomador, [r"CPF/CNPJ:\s*([\d\.\-/]+)"])
         data["tomador_inscricao_municipal"] = _first(tomador, [r"Inscri[çc][ãa]o Municipal:\s*([\d\.\-/]+)"])
         data["tomador_razao_social"] = _first(tomador, [r"Nome/Raz[ãa]o Social:\s*(.+)"])
@@ -140,8 +192,18 @@ class PrefeituraXLayout(BaseLayout):
         data["tomador_municipio"] = _first(tomador, [r"Munic[íi]pio:\s*(.+?)\s+UF:"])
         data["tomador_uf"] = _first(tomador, [r"UF:\s*([A-Z]{2})"])
 
-        data["descricao_servico"] = _section(text, r"DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS", r"VALOR TOTAL DO SERVI[ÇC]O")
-        data["codigo_servico"] = _first(text, [r"C[óo]digo do Servi[çc]o\s*\n\s*([0-9]{3,6})"])
+        data["descricao_servico"] = _section_any(
+            text,
+            [r"DISCRIMINA[ÇC][ÃA]O DE SERVI[ÇC]OS", r"DESCRI[ÇC][ÃA]O DOS SERVI[ÇC]OS"],
+            [r"VALOR TOTAL DO SERVI[ÇC]O", r"C[ÓO]DIGO DO SERVI[ÇC]O", r"ISS", r"OUTRAS INFORMA[ÇC][ÕO]ES"],
+        )
+        data["codigo_servico"] = _first(
+            text,
+            [
+                r"C[óo]digo do Servi[çc]o\s*\n\s*([0-9]{3,6})",
+                r"C[óo]digo do Servi[çc]o\s*[:\-]?\s*([0-9]{3,6})",
+            ],
+        )
         data["item_lista_servico"] = data["codigo_servico"]
 
         data["valor_bruto"] = _first(text, [r"VALOR TOTAL DO SERVI[ÇC]O\s*=\s*R\$\s*([\d\.\,]+)"])
