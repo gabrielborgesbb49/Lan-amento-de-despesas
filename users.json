@@ -1,0 +1,30 @@
+{
+  "users": [
+    {
+      "username": "Admin",
+      "password": "Admin",
+      "is_admin": true,
+      "flows": [
+        "despesas",
+        "fiscal",
+        "contabil"
+      ]
+    },
+    {
+      "username": "Contabil",
+      "password": "Contabil",
+      "is_admin": false,
+      "flows": [
+        "contabil"
+      ]
+    },
+    {
+      "username": "Fiscal",
+      "password": "Fiscal",
+      "is_admin": false,
+      "flows": [
+        "fiscal"
+      ]
+    }
+  ]
+}

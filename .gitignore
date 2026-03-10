@@ -1,0 +1,7 @@
+﻿__pycache__/
+*.pyc
+.venv/
+exports/*.xlsx
+exports/*.csv
+uploads/*
+logs/*.log
